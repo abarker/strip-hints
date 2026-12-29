@@ -12,6 +12,11 @@ Bug fixes:
   inside one, no longer comments out the code after it.  The line breaks after
   such comments are now kept.
 
+Other changes:
+
+* A source distribution built from a clean checkout now includes all the files
+  its tests need.
+
 0.2.1 (2026-12-29)
 ------------------
 

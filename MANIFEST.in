@@ -1,2 +1,6 @@
-# Include the test case files, which the tests in the source distribution need.
+# Include the files that setuptools does not add by default.  The tests in the source
+# distribution need the script in `bin` and the test case files.
+include CHANGELOG.rst
+include bin/*.py
+include test/*.bash
 graft test/cases
