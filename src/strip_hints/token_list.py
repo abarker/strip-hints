@@ -77,7 +77,8 @@ class Token(object):
     `string`.  Accessing the `token_tuple` property or converting to type `tuple`
     returns a tuple of the current values (the format Python's `untokenize`
     function expects).  The `original_string` attribute keeps the string the
-    token was created with."""
+    token was created with.  If `comment_out_continuations` is set then `to_source`
+    adds a pound sign to any lines before the token with only a backslash."""
 
     def __init__(self, token_iterable, nesting_level=None, filename=None,
                  compat_mode=False):
@@ -99,6 +100,7 @@ class Token(object):
         self.type = token_elements[0]
         self.string = token_elements[1]
         self.original_string = self.string
+        self.comment_out_continuations = False # For backslash-only lines before it.
         self.start = token_elements[2]
         self.end = token_elements[3]
         self.line = token_elements[4]
@@ -371,7 +373,10 @@ class TokenList(object):
                     copy_end = previous_end
                     continuations = "".join(re.findall(r"\\\r?\n",
                                                        source[previous_end:start]))
-                result += [source[copied_up_to:copy_end], continuations, t.string]
+                copied = source[copied_up_to:copy_end]
+                if t.comment_out_continuations:
+                    copied = re.sub(r"(\n[ \t\f]*)(?=\\\r?\n)", r"\1#", copied)
+                result += [copied, continuations, t.string]
                 copied_up_to = end
             previous_end = end
         result.append(source[copied_up_to:])

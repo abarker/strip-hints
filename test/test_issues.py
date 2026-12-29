@@ -174,3 +174,38 @@ def test_fstring_escaped_braces_do_not_change_nesting(fstring):
     """Escaped braces in an f-string do not affect stripping of later lines."""
     code = 'a = {0}\nd["k"]: int = 1\n'.format(fstring)
     assert strip(code) == 'a = {0}\nd["k"]      = 1\n'.format(fstring)
+
+
+@pytest.mark.parametrize("code, expected", [
+    # The reported case.
+    ("item: int | \\\n      str\n", "pass #item: int | \\\n      #str\n"),
+    # Several continuations, before the colon and with a comment at the end.
+    ("a.b \\\n  : \\\n  int | \\\n  str # \\\nx = 1\n",
+     "pass #a.b \\\n  #: \\\n  #int | \\\n  #str # \\\nx = 1\n"),
+    # A continuation line with only a backslash.
+    ("x: int | \\\n   \\\n   str\n", "pass #x: int | \\\n   #\\\n   #str\n"),
+    # Both kinds of line break.
+    ("x: dict[int,\n  str] | \\\n  None\n", "pass #x: dict[int,\n#  str] | \\\n  #None\n"),
+    # Line breaks inside strings.
+    ('x: """int |\n  str"""\n', 'pass #x: """int |\n#  str"""\n'),
+    ("x: 'int | \\\n  str'\n", "pass #x: 'int | \\\n#  str'\n"),
+    ('x: A[int, f"""a\n{b}\n"""]\n', 'pass #x: A[int, f"""a\n#{b}\n#"""]\n'),
+    # Line endings are kept, as is a missing final newline.
+    ("x: A[int,\r\n  str] | \\\r\n  None", "pass #x: A[int,\r\n#  str] | \\\r\n  #None"),
+    # Comments above the declaration, and after a continuation, are not changed.
+    ("# Above.\nx: int \\\n  # Below.\n", "# Above.\npass #x: int \\\n  # Below.\n"),
+])
+def test_issue_24_multiline_declaration_commented_out(code, expected):
+    """Every physical line of a declaration without a value is commented out."""
+    assert strip(code) == expected
+
+
+def test_issue_24_continuation_line_not_run():
+    """A continuation line with the same indentation as the declaration is not left
+    behind as a statement, which would still parse."""
+    code = ("def f():\n"
+            "    x: int | \\\n"
+            "    undefined_name\n"
+            "    return 1\n")
+    assert exec_code(strip(code))["f"]() == 1
+    assert exec_code(strip(code, legacy_output=True))["f"]() == 1

@@ -91,8 +91,9 @@ remaining, non-logical linebreaks.
    line that starts with a `NAME` token, followed immediately by a colon (i.e., a
    simple annotated variable).  Process these lines using the same
    method as was used for individual function parameters.  If it is only a type
-   definition (without an assignment) then turn it into a comment by changing the
-   first character to pound sign.  Disallow `NL` tokens in whited-out code.
+   definition (without an assignment) then turn it into a comment by adding a
+   pound sign to each of its physical lines, with a `pass` before the first one.
+   Disallow `NL` tokens in whited-out code.
    If an annotated assignment then comments in the typedef are also whited out
    to avoid the syntax errors they cause.
 
@@ -103,6 +104,7 @@ with a name, e.g., not ones like `(x) : int`.
 
 from __future__ import print_function, division, absolute_import
 import sys
+import itertools
 import tokenize
 import ast
 import keyword
@@ -201,6 +203,24 @@ class HintStripper(object):
                        " unnested part of type hint.\nThe error occurred on line {0}"
                        " of the file {1}:\n{2}".format(t.start[0], t.filename, t.line))
 
+    def comment_out_statement(self, statement):
+        """Turn a statement into a `pass` followed by a comment.  Every physical line
+        gets its own pound sign, since a comment ends at the end of its line even if
+        there is a backslash."""
+        # Comments on the lines above the statement are in the token list; skip them.
+        tokens = itertools.dropwhile(lambda t: t.type in ignored_types_set, statement)
+        previous = next(tokens)
+        previous.string = "pass #" + previous.string # Keeps the block from being empty.
+        for t in tokens:
+            # Line breaks are in `NL` tokens and inside multi-line strings.
+            t.string = t.string.replace("\n", "\n#")
+            # Backslash line continuations are not in any token.
+            if (t.start[0] > previous.end[0] and previous.type != tokenize.NL
+                                             and t.type != tokenize.COMMENT):
+                t.string = "#" + t.string
+                t.comment_out_continuations = True
+            previous = t
+
     def process_single_parameter(self, parameter, nesting_level, annassign=False):
         """Process a single parameter in a function definition.  Setting `annassign`
         makes slight changes to instead handle annotated assignments."""
@@ -237,21 +257,7 @@ class HintStripper(object):
                                           max_split=1, sep_on_left=False)
         if len(split_on_equal) == 1: # Got a type def, no assignment or default value.
             if annassign: # Make into a comment (if not a fun parameter).
-                skip_set = ignored_types_set.copy()
-                skip_set.remove(tokenize.NL)
-                annassign_token_list = list(parameter.iter_with_skips(skip_types=skip_set))
-
-                first_non_nl_token = False
-                string_added_to_first = "pass " # Add a pass to first so Protocol classes work.
-                for t in annassign_token_list: # Make each line start with '#' char.
-                    if t.type == tokenize.NL:
-                        if not first_non_nl_token:
-                            continue # Preceding comments are in token list; don't double the '#'.
-                        t.string = f"\n{string_added_to_first}#" # add pass to make the indentation valid
-                    if not first_non_nl_token:
-                        t.string = f"{string_added_to_first}#" + t.string # was t.string[1:]
-                        first_non_nl_token = True
-                    string_added_to_first = ""
+                self.comment_out_statement(parameter)
                 return
 
         #
