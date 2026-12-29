@@ -216,8 +216,8 @@ class HintStripper(object):
             # Line breaks are in `NL` tokens and inside multi-line strings.
             t.string = t.string.replace("\n", "\n#")
             # Backslash line continuations are not in any token.
-            if (t.start[0] > previous.end[0] and previous.type != tokenize.NL
-                                             and t.type != tokenize.COMMENT):
+            next_row = previous.end[0] + (previous.type == tokenize.NL)
+            if t.start[0] > next_row and t.type != tokenize.COMMENT:
                 t.string = "#" + t.string
                 t.comment_out_continuations = True
             previous = t
@@ -485,8 +485,10 @@ class HintStripper(object):
                     # A `NEWLINE` or semicolon always follows, then maybe more code.
                     following = logical_lines[line_index+1:line_index+3]
                     before_semicolon = following[0][0].is_op(";")
-                    before_code = (before_semicolon
-                                   and bool(significant_tokens(following[1])))
+                    before_code = before_semicolon and (
+                                   bool(significant_tokens(following[1]))
+                                   # The semicolon itself is on a continuation line.
+                                   or following[0][0].start[0] > t_list[-1].end[0])
                     self.process_annassign(t_list, before_semicolon, before_code)
                 break
 

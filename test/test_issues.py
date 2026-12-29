@@ -184,6 +184,7 @@ def test_fstring_escaped_braces_do_not_change_nesting(fstring):
      "pass #a.b \\\n  #: \\\n  #int | \\\n  #str # \\\nx = 1\n"),
     # A continuation line with only a backslash.
     ("x: int | \\\n   \\\n   str\n", "pass #x: int | \\\n   #\\\n   #str\n"),
+    ("x: A[int,\n  \\\n  str]\n", "pass #x: A[int,\n#  \\\n  #str]\n"),
     # Both kinds of line break.
     ("x: dict[int,\n  str] | \\\n  None\n", "pass #x: dict[int,\n#  str] | \\\n  #None\n"),
     # Line breaks inside strings.
@@ -218,6 +219,8 @@ def test_issue_24_continuation_line_not_run():
     # Nothing would be lost, so these are still commented out.
     ("a: int;\n", "pass #a: int;\n"),
     ("a: int; # End.\n", "pass #a: int; # End.\n"),
+    # The semicolon would be left on its own line.
+    ("a: int \\\n;\n", "pass      \\\n;\n"),
     # Comments above are kept, and line breaks become line continuations.
     ("# Above.\na: A[int, # Inside.\n  str]; b = 1\n",
      "# Above.\npass         \\\n      ; b = 1\n"),
