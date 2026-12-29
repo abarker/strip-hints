@@ -269,3 +269,22 @@ def test_return_hint_line_breaks_with_one_line_body(hint):
     expected = ast.dump(ast.parse(code.replace(" -> {0}", "")))
     for options in [{}, {"to_empty": True}, {"strip_nl": True}, {"legacy_output": True}]:
         assert ast.dump(ast.parse(strip(code.format(hint), **options))) == expected
+
+
+@pytest.mark.parametrize("code, expected", [
+    ("def f(x): return lambda: x\n", None),
+    ("def f(x): return x[1:]\n", None),
+    ("def f(x): return {'a': x}\n", None),
+    ("def f(x) -> int: return x[1:]\n", "def f(x)       : return x[1:]\n"),
+    ("def f(x: int) -> A[1:2]: y = {1: 2}; return lambda a: a\n",
+     "def f(x     )          : y = {1: 2}; return lambda a: a\n"),
+    # Hints in a function body on the same line are not stripped.
+    ("def f(x: int): y: int = 1\n", "def f(x     ): y: int = 1\n"),
+    # Colons of lambdas inside the return hint.
+    ("def f() -> lambda: 1: pass\n", "def f()             : pass\n"),
+    ("def f() -> lambda x=lambda: 1: x:\n    return x[1:]\n",
+     "def f()                         :\n    return x[1:]\n"),
+])
+def test_colons_in_one_line_function_body(code, expected):
+    """Only the colon ending the signature is used, not later ones in the body."""
+    assert strip(code) == (expected or code)

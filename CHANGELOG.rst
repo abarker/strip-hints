@@ -18,6 +18,11 @@ Bug fixes:
   ``x: int; y = 1`` still assigns ``y``.  A type hint with line breaks before a
   value and a semicolon no longer causes a ``SyntaxError``.
 
+* Colons in a function body on the same line as the ``def`` are no longer taken
+  as the end of the function's signature.  Previously part of the body was
+  removed, even without any hints, so ``def f(x): return lambda: x`` became
+  ``def f(x): x`` and ``def f(x): return x[1:]`` caused a ``SyntaxError``.
+
 * Line breaks inside multi-line strings in type hints are kept, so later line
   numbers no longer change.
 

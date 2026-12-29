@@ -328,16 +328,25 @@ class HintStripper(object):
                                               nesting_level=nesting_level)
                 prev_comma_plus_one = count + 1
 
-    def process_return_part(self, return_part, rpar_token):
+    def process_return_part(self, return_part, rpar_token, nesting_level):
         """Process the return part of the function definition (which may just be a
-        colon if no `->` is used."""
+        colon if no `->` is used.  The `nesting_level` is that of the definition."""
         colon_token = None
         if not return_part:
             return # Error condition, but ignore.
-        for i in reversed(range(len(return_part))):
-            if return_part[i].is_op(":"):
-                colon_token = return_part[i]
-                break
+        # Find the first colon that is not nested and not part of a lambda.  A function
+        # body on the same line can have more colons after it.
+        open_lambdas = 0
+        for i, t in enumerate(return_part):
+            if t.nesting_level != nesting_level:
+                continue
+            if t.type == tokenize.NAME and t.string == "lambda":
+                open_lambdas += 1
+            elif t.is_op(":"):
+                if not open_lambdas:
+                    colon_token = t
+                    break
+                open_lambdas -= 1
         if colon_token is None:
             raise StripHintsException("Error: colon_token not set in process_return_part.")
         return_type_spec = return_part[:i]
@@ -365,7 +374,8 @@ class HintStripper(object):
         rpar = splits[-1]
         assert rpar.string == ")"
         self.process_parameters(split_on_parens[1], nesting_level) # The parameters.
-        self.process_return_part(split_on_parens[2], rpar_token=rpar) # The return part.
+        self.process_return_part(split_on_parens[2], rpar_token=rpar,
+                                 nesting_level=nesting_level-1) # The return part.
 
     def process_annassign(self, annotated_logical_line, before_semicolon=False,
                           before_code=False):
