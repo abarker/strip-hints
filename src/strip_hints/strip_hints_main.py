@@ -93,6 +93,7 @@ remaining, non-logical linebreaks.
    method as was used for individual function parameters.  If it is only a type
    definition (without an assignment) then turn it into a comment by adding a
    pound sign to each of its physical lines, with a `pass` before the first one.
+   If there is more code on the line, after a semicolon, then white it out instead.
    Disallow `NL` tokens in whited-out code.
    If an annotated assignment then comments in the typedef are also whited out
    to avoid the syntax errors they cause.
@@ -221,9 +222,21 @@ class HintStripper(object):
                 t.comment_out_continuations = True
             previous = t
 
-    def process_single_parameter(self, parameter, nesting_level, annassign=False):
+    def blank_out_statement(self, statement):
+        """Turn a statement into a `pass` followed by whitespace, for when there is
+        code after it on the same line that a comment would also comment out."""
+        # Comments on the lines above the statement are in the token list; skip them.
+        tokens = itertools.dropwhile(lambda t: t.type in ignored_types_set, statement)
+        next(tokens).string = "pass"
+        for t in tokens:
+            t.to_whitespace(empty=self.to_empty, strip_comments=True, continue_lines=True)
+
+    def process_single_parameter(self, parameter, nesting_level, annassign=False,
+                                 before_semicolon=False, before_code=False):
         """Process a single parameter in a function definition.  Setting `annassign`
-        makes slight changes to instead handle annotated assignments."""
+        makes slight changes to instead handle annotated assignments.  For those,
+        `before_semicolon` is whether a semicolon follows and `before_code` is whether
+        there is also code after the semicolon."""
 
         #
         # First do exactly one split on the first colon or equal sign.
@@ -257,7 +270,10 @@ class HintStripper(object):
                                           max_split=1, sep_on_left=False)
         if len(split_on_equal) == 1: # Got a type def, no assignment or default value.
             if annassign: # Make into a comment (if not a fun parameter).
-                self.comment_out_statement(parameter)
+                if before_code:
+                    self.blank_out_statement(parameter)
+                else:
+                    self.comment_out_statement(parameter)
                 return
 
         #
@@ -285,7 +301,8 @@ class HintStripper(object):
 
         # Replace any stripped newlines so line numbers match after the change.
         if annassign and not self.no_equal_move and has_assignment:
-            split_on_equal[1][-1].string += "\n" * nl_count
+            line_break = "\\\n" if before_semicolon else "\n"
+            split_on_equal[1][-1].string += line_break * nl_count
 
     def process_parameters(self, parameters, nesting_level):
         """Process the parameters to a function."""
@@ -342,14 +359,16 @@ class HintStripper(object):
         self.process_parameters(split_on_parens[1], nesting_level) # The parameters.
         self.process_return_part(split_on_parens[2], rpar_token=rpar) # The return part.
 
-    def process_annassign(self, annotated_logical_line):
+    def process_annassign(self, annotated_logical_line, before_semicolon=False,
+                          before_code=False):
         """Process an annotated assignment or a simple type declaration not in a
         function definition."""
         if DEBUG: print("Processing typedef or ann assignment:", annotated_logical_line)
         nesting_level = annotated_logical_line[0].nesting_level
         # Almost the same code works as for single parameters in function definitions.
         self.process_single_parameter(annotated_logical_line, nesting_level,
-                                      annassign=True)
+                                      annassign=True, before_semicolon=before_semicolon,
+                                      before_code=before_code)
 
     def strip_type_hints_from_file(self, filename):
         """Strip the type hints from a file named `filename`."""
@@ -383,7 +402,7 @@ class HintStripper(object):
         kept_body_depths = [] # Indent depths of the bodies of matched classes.
 
         HINT_STRIPPING = True
-        for t_list in logical_lines:
+        for line_index, t_list in enumerate(logical_lines):
             # Track the indent depth to find the bodies of classes whose annotations
             # are kept.
             if t_list[0].type == tokenize.INDENT:
@@ -463,7 +482,12 @@ class HintStripper(object):
                 # If we are at a colon but we are not at the end then process
                 # as annotated assignment (end check is redundant but doesn't hurt).
                 if non_ignored_toks[i].is_op(":") and i != len(non_ignored_toks) - 1:
-                    self.process_annassign(t_list)
+                    # A `NEWLINE` or semicolon always follows, then maybe more code.
+                    following = logical_lines[line_index+1:line_index+3]
+                    before_semicolon = following[0][0].is_op(";")
+                    before_code = (before_semicolon
+                                   and bool(significant_tokens(following[1])))
+                    self.process_annassign(t_list, before_semicolon, before_code)
                 break
 
         # Get the result and return it.

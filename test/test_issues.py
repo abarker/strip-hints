@@ -209,3 +209,27 @@ def test_issue_24_continuation_line_not_run():
             "    return 1\n")
     assert exec_code(strip(code))["f"]() == 1
     assert exec_code(strip(code, legacy_output=True))["f"]() == 1
+
+
+@pytest.mark.parametrize("code, expected", [
+    ("a: int; b = 1\n", "pass     ; b = 1\n"),
+    ("a: int; b: str; c: int = 1\n", "pass     ; pass     ; c      = 1\n"),
+    ("b = 1; a: int\n", "b = 1; pass #a: int\n"),
+    # Nothing would be lost, so these are still commented out.
+    ("a: int;\n", "pass #a: int;\n"),
+    ("a: int; # End.\n", "pass #a: int; # End.\n"),
+    # Comments above are kept, and line breaks become line continuations.
+    ("# Above.\na: A[int, # Inside.\n  str]; b = 1\n",
+     "# Above.\npass         \\\n      ; b = 1\n"),
+    ("a: int | \\\n  str; b = 1\n", "pass        \\\n     ; b = 1\n"),
+    # Line breaks moved to the end of a value.
+    ("a: A[int,\n  str] = 3; b = 1\n", "a               = 3\\\n; b = 1\n"),
+    ("a: A[int,\n  str] = 3;\n", "a               = 3\\\n;\n"),
+])
+def test_code_after_semicolon_kept(code, expected):
+    """Code after a semicolon is not commented out along with a declaration."""
+    assert strip(code) == expected
+    for options in [{"to_empty": True}, {"strip_nl": True}, {"legacy_output": True}]:
+        stripped = strip(code, **options)
+        assert len(stripped.splitlines()) == len(code.splitlines())
+        assert ast.dump(ast.parse(stripped)) == ast.dump(ast.parse(expected))

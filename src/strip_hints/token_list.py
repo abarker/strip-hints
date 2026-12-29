@@ -126,16 +126,22 @@ class Token(object):
             current_tuple = (self.type, self.string, self.start, self.end, self.line)
         return current_tuple
 
-    def to_whitespace(self, empty=False, strip_nl=False, strip_comments=False):
+    def to_whitespace(self, empty=False, strip_nl=False, strip_comments=False,
+                      continue_lines=False):
         """Convert the string or value of the token to a string of spaces of
         the same length as the original string.
 
         If `empty` is true then an empty string is used for the replacement.
 
         If `strip_nl` is true then NL tokens (non-logical line breaks) are also
-        removed (converted to empty strings)."""
+        removed (converted to empty strings).  Otherwise, if `continue_lines` is
+        true then they are converted to backslash line continuations, for code
+        which is no longer inside brackets."""
         if strip_nl and self.type == tokenize.NL:
             self.string = ""
+            return
+        if continue_lines and self.type == tokenize.NL:
+            self.string = "\\" + self.string
             return
         if strip_comments and self.type == tokenize.COMMENT:
             self.string = ""
