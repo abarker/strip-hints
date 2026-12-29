@@ -3,6 +3,27 @@
 Changelog
 =========
 
+0.2.1 (unreleased)
+------------------
+
+Bug fixes:
+
+* Declarations without a value, such as ``x: int``, are now commented out on
+  every line when they are continued with backslashes or contain a multi-line
+  string.  Previously the later lines were left in the code, which usually
+  caused an ``IndentationError`` but could also leave part of the hint as a
+  statement (#24).
+
+* Code after a declaration and a semicolon is no longer commented out, so
+  ``x: int; y = 1`` still assigns ``y``.  A type hint with line breaks before a
+  value and a semicolon no longer causes a ``SyntaxError``.
+
+* Line breaks inside multi-line strings in type hints are kept, so later line
+  numbers no longer change.
+
+* A return type hint with line breaks no longer causes an ``IndentationError``
+  when the function body is on the same line.
+
 0.2.0 (2026-10-11)
 ------------------
 
