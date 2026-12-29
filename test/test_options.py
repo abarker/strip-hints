@@ -1,5 +1,6 @@
 """Tests for the stripping options and the command-line interface."""
 
+import ast
 import subprocess
 import sys
 
@@ -69,6 +70,27 @@ def test_line_break_in_parameter_hint_kept():
 def test_strip_nl():
     """With `strip_nl` a line break inside a parameter hint is removed."""
     assert strip(PARAM_NL, strip_nl=True) == "def f(a               )        :\n    pass\n"
+
+
+@pytest.mark.parametrize("code, expected", [
+    # A comment after the last parameter, and one after a default value.
+    ("def f(a: int,  # About a.\n      b: str  # About b.\n      ): pass\n",
+     "def f(a     ,  # About a.\n      b       # About b.\n      ): pass\n"),
+    ("def f(a: int = 1  # About a.\n      ): pass\n",
+     "def f(a      = 1  # About a.\n      ): pass\n"),
+    # Comments inside a hint.  Only the line breaks after them are kept.
+    ("def f(a: A[int,  # One.\n    str,\n    int] = 3): pass\n",
+     "def f(a          # One.\n" + " " * 17 + "= 3): pass\n"),
+    ("def f(a: A[\n    # Above.\n    int], *b: int): pass\n",
+     "def f(a" + " " * 8 + "# Above.\n" + " " * 8 + ", *b     ): pass\n"),
+])
+def test_strip_nl_keeps_comments_in_parameters(code, expected):
+    """With `strip_nl` a comment in a parameter list does not comment out the code
+    after it."""
+    assert strip(code, strip_nl=True) == expected
+    for options in [{"to_empty": True}, {"legacy_output": True}]:
+        stripped = strip(code, strip_nl=True, **options)
+        assert ast.dump(ast.parse(stripped)) == ast.dump(ast.parse(expected))
 
 
 def test_to_empty():

@@ -290,10 +290,13 @@ class HintStripper(object):
 
         # Loop through counting newlines while whiting-out the type def part.
         nl_count = 0
+        after_comment = False
         for t in type_def:
             if t.type == tokenize.NL:
                 nl_count += 1
-            strip_nl = self.strip_nl
+            # Without its line break a comment would comment out the code after it.
+            strip_nl = self.strip_nl and not after_comment
+            after_comment = t.type == tokenize.COMMENT
             strip_comments = False
             if annassign and not self.no_equal_move:
                 strip_nl = True # Use strip_nl to move annassign's `= ...` part (if needed).
@@ -659,7 +662,8 @@ def parse_command_line():
                         is to keep the newline tokens in order to preserve line
                         numbers between the stripped and non-stripped files.
                         Selecting this option no longer guarantees a direct
-                        correspondence.""")
+                        correspondence.  Line breaks after comments in function
+                        parameter lists are kept.""")
     parser.add_argument("--no-ast", action="store_true", default=default_no_ast,
                         help="""Do not parse the resulting code with the Python `ast`
                         module to check it.  Default is false.""")

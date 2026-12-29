@@ -3,6 +3,15 @@
 Changelog
 =========
 
+0.2.2 (unreleased)
+------------------
+
+Bug fixes:
+
+* With ``--strip-nl`` a comment in a function parameter list, after a hint or
+  inside one, no longer comments out the code after it.  The line breaks after
+  such comments are now kept.
+
 0.2.1 (2026-12-29)
 ------------------
 

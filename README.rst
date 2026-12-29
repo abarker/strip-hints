@@ -82,7 +82,8 @@ The command-line options are as follows.  None of them are set by default.
    list has line breaks inside its own arguments list.  The default is to keep
    the newline tokens in order to preserve line numbers between the stripped
    and non-stripped files.  Selecting this option no longer guarantees a direct
-   correspondence.
+   correspondence.  Line breaks after comments in function parameter lists are
+   kept.
 
 ``--no-ast``
    Do not parse the resulting code with the Python ``ast`` module to check it.
