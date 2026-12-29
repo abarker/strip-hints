@@ -167,7 +167,8 @@ class HintStripper(object):
         """Check that a `TokenList` instance to be whited-out does not include a
         newline (since the newlines would no longer be nested).  This routine
         also moves the colon if `rpar_and_colon` is passed the corresponding token
-        # list (except if the `--no-colon-move` option is selected)."""
+        # list (except if the `--no-colon-move` option is selected).  Returns true
+        if the colon was moved."""
         # Note this check is used
         #    1) when the `--no-equal-move` option is selected
         #       to check annotated assignments
@@ -187,7 +188,7 @@ class HintStripper(object):
 
         if self.strip_nl:
             if not any(t.type_name == "COMMENT" for t in token_list):
-                return # NL tokens will be set to empty strings, OK with no comments.
+                return False # NL tokens will be set to empty strings, OK with no comments.
 
         moved_colon = False
         for t in token_list:
@@ -203,6 +204,7 @@ class HintStripper(object):
                     raise StripHintsException("Line break occurred inside a whited-out,"
                        " unnested part of type hint.\nThe error occurred on line {0}"
                        " of the file {1}:\n{2}".format(t.start[0], t.filename, t.line))
+        return moved_colon
 
     def comment_out_statement(self, statement):
         """Turn a statement into a `pass` followed by a comment.  Every physical line
@@ -296,8 +298,8 @@ class HintStripper(object):
             if annassign and not self.no_equal_move:
                 strip_nl = True # Use strip_nl to move annassign's `= ...` part (if needed).
                 strip_comments = True # Comments can cause syntax errors with strip_nl.
-            t.to_whitespace(empty=self.to_empty,
-                            strip_nl=strip_nl, strip_comments=strip_comments)
+            t.to_whitespace(empty=self.to_empty, strip_nl=strip_nl,
+                            strip_comments=strip_comments, continue_lines=annassign)
 
         # Replace any stripped newlines so line numbers match after the change.
         if annassign and not self.no_equal_move and has_assignment:
@@ -339,10 +341,16 @@ class HintStripper(object):
         if colon_token is None:
             raise StripHintsException("Error: colon_token not set in process_return_part.")
         return_type_spec = return_part[:i]
-        self.check_whited_out_line_breaks(return_type_spec,
-                                     rpar_and_colon=(rpar_token, colon_token))
+        # Moving the colon would put a function body on the same line on its own line,
+        # maybe without enough indentation, so use line continuations for those.
+        moved_colon = False
+        if self.no_colon_move or not significant_tokens(return_part[i+1:]):
+            moved_colon = self.check_whited_out_line_breaks(return_type_spec,
+                                         rpar_and_colon=(rpar_token, colon_token))
         for t in return_type_spec:
-            t.to_whitespace(empty=self.to_empty, strip_nl=self.strip_nl)
+            t.to_whitespace(empty=self.to_empty, strip_nl=self.strip_nl,
+                            strip_comments=not moved_colon,
+                            continue_lines=not moved_colon)
 
     def process_funcdef_without_suite(self, funcdef_logical_line):
         """Process the top line of a `funcdef` function definition."""

@@ -283,7 +283,8 @@ A similar situation can occur in return type specifications:
                    int]:
        pass
 
-This is handled by moving the colon up to the line with the closing paren.  The
+This is handled by moving the colon up to the line with the closing paren, or
+with backslash line continuations if the function body is on the same line.  The
 situation does not occur inside function parameter lists because they are
 always nested inside parentheses.
 

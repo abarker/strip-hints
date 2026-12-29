@@ -236,3 +236,36 @@ def test_code_after_semicolon_kept(code, expected):
         stripped = strip(code, **options)
         assert len(stripped.splitlines()) == len(code.splitlines())
         assert ast.dump(ast.parse(stripped)) == ast.dump(ast.parse(expected))
+
+
+DOC = 'A[int, """x\n  y"""]'
+
+@pytest.mark.parametrize("code, expected", [
+    ("def f(a: " + DOC + " = 3, b=2):\n    pass\n",
+     "def f(a             \n        = 3, b=2):\n    pass\n"),
+    ("a: " + DOC + " = 3\nb = 1\n", "a             \\\n        = 3\nb = 1\n"),
+    ("def f() -> " + DOC + ":\n    pass\n",
+     "def f()               \\\n       :\n    pass\n"),
+    # The colon is moved when there is also a line break inside the brackets.
+    ('def f() -> A[int,\n  """x\n  y"""]:\n    pass\n',
+     "def f():          \n      \n       \n    pass\n"),
+])
+def test_line_breaks_inside_hint_strings_kept(code, expected):
+    """Line breaks inside a multi-line string in a hint are kept, so the line numbers
+    of the code after it do not change."""
+    assert strip(code) == expected
+    for options in [{"to_empty": True}, {"strip_nl": True}, {"no_equal_move": True},
+                    {"legacy_output": True}]:
+        stripped = strip(code, **options)
+        assert ast.dump(ast.parse(stripped)) == ast.dump(ast.parse(expected))
+        if not options.get("strip_nl"):
+            assert stripped.count("\n") == code.count("\n")
+
+
+@pytest.mark.parametrize("hint", ["A[int, # Inside.\n int]", 'A[int,\n"""x\n"""]', DOC])
+def test_return_hint_line_breaks_with_one_line_body(hint):
+    """A function body on the same line as the `def` keeps a valid indentation."""
+    code = "class C:\n        def f(self) -> {0}: return 1\n        x = 2\n"
+    expected = ast.dump(ast.parse(code.replace(" -> {0}", "")))
+    for options in [{}, {"to_empty": True}, {"strip_nl": True}, {"legacy_output": True}]:
+        assert ast.dump(ast.parse(strip(code.format(hint), **options))) == expected

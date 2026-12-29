@@ -129,14 +129,17 @@ class Token(object):
     def to_whitespace(self, empty=False, strip_nl=False, strip_comments=False,
                       continue_lines=False):
         """Convert the string or value of the token to a string of spaces of
-        the same length as the original string.
+        the same length as the original string.  Line breaks inside multi-line
+        strings are kept.
 
         If `empty` is true then an empty string is used for the replacement.
 
         If `strip_nl` is true then NL tokens (non-logical line breaks) are also
-        removed (converted to empty strings).  Otherwise, if `continue_lines` is
-        true then they are converted to backslash line continuations, for code
-        which is no longer inside brackets."""
+        removed (converted to empty strings).
+
+        If `continue_lines` is true then any line breaks which are not removed are
+        converted to backslash line continuations, for code which is no longer
+        inside brackets or a string."""
         if strip_nl and self.type == tokenize.NL:
             self.string = ""
             return
@@ -148,10 +151,9 @@ class Token(object):
             return
         if self.type in ignored_types_set:
             return
-        if empty:
-            self.string = ""
-        else:
-            self.string = " " * len(self.token_tuple[1])
+        self.string = re.sub(r"[^\r\n]", "" if empty else " ", self.string)
+        if continue_lines:
+            self.string = re.sub(r"\r?\n", r"\\\g<0>", self.string)
 
     def is_op(self, *strings):
         """Return true if the token is an operator token with one of the strings
